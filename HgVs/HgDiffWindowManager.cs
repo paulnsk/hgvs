@@ -83,6 +83,19 @@ namespace HgVs
             return frame;
         }
 
+        /// <summary>Открывает дифф двух файлов на диске (без временных копий) или активирует уже открытый для этой пары.</summary>
+        public static void OpenFilesComparison(string leftPath, string rightPath, string caption, string tooltip, string leftLabel, string rightLabel)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            var key = "PAIR|" + NormalizePath(leftPath) + "|" + NormalizePath(rightPath);
+            if (TryActivate(key)) return;
+
+            var diffService = (IVsDifferenceService)ServiceProvider.GlobalProvider.GetService(typeof(SVsDifferenceService));
+            var frame = diffService?.OpenComparisonWindow2(leftPath, rightPath, caption, tooltip, leftLabel, rightLabel, null, null, 0);
+            Register(key, frame, new string[0]);
+        }
+
         /// <summary>Ставит курсор правой (или inline) части диффа на строку рабочего файла и прокручивает к ней.</summary>
         public static void GoToRightLine(IVsWindowFrame frame, int lineNumber)
         {

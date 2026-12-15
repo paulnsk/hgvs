@@ -603,7 +603,11 @@
                         <GridViewColumnHeader Content="St" Tag="Status"/>
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding Status}" Foreground="{Binding Status, Converter={StaticResource StatusColorConverter}}" FontWeight="Bold"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Status}" Foreground="{Binding Status, Converter={StaticResource StatusColorConverter}}" FontWeight="Bold"/>
+                                    <TextBlock Text=" ⇄" Foreground="#FF945DB7" FontWeight="Bold" ToolTip="{Binding PairToolTip}"
+                                               Visibility="{Binding HasPair, Converter={StaticResource BoolToVis}}"/>
+                                </StackPanel>
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>
@@ -720,7 +724,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <Border Width="16"/>
+                            <!-- Место под стрелку папок; у файлов с парой здесь значок ⇄, чтобы не сдвигать колонки -->
+                            <Border Width="16">
+                                <TextBlock Text="⇄" Foreground="#FF945DB7" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                           ToolTip="{Binding File.PairToolTip}"
+                                           Visibility="{Binding File.HasPair, Converter={StaticResource BoolToVis}}"/>
+                            </Border>
                             <TextBlock Width="18" Text="{Binding File.Status}" FontWeight="Bold" VerticalAlignment="Center"
                                        Foreground="{Binding File.Status, Converter={StaticResource StatusColorConverter}}"/>
                             <Border Width="18" Height="20" Background="Transparent" Cursor="Hand"

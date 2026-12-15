@@ -11,6 +11,7 @@ HgVs is a Visual Studio 2022 and Visual Studio 2026 extension that adds practica
 - Open files normally or open their Mercurial diff; opening the same diff again activates the existing window.
 - Files that differ from the last commit show a bar above the editor with a View Diff button that opens the diff at the current line. The bar can be turned off with the Diff Bar checkbox.
 - Recognize renamed files and compare them with their original paths.
+- Compare new files with the old files they were based on: list `old,new` path pairs in `pair_diff.csv` at the repository root. Paired files show `⇄`; Ctrl+double-click or Ctrl+Enter opens the pair diff for added files, Ctrl+Alt for modified ones.
 - Track viewed and not-viewed changed files persistently across branches and projects.
 - Navigate TODO comments in changed files, including unsaved editor contents.
 - Inspect Mercurial file history and open historical revisions.

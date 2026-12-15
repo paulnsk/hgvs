@@ -683,6 +683,7 @@ namespace HgVs.ViewModels
                     Path = source.Path,
                     OriginalPath = source.OriginalPath,
                     IsUnchanged = source.IsUnchanged,
+                    PairPath = source.PairPath,
                     IsReviewed = source.IsReviewed,
                     TodoText = FormatTodoText(line),
                     LineNumber = index + 1,
@@ -965,6 +966,7 @@ namespace HgVs.ViewModels
                                 item.Status = "R";
                         }
 
+                        ApplyFilePairs(repoRoot, statusItems);
                         fileList.AddRange(statusItems);
                     }
                     else
@@ -1621,6 +1623,62 @@ namespace HgVs.ViewModels
                 dir = dir.Parent;
             }
             return null;
+        }
+
+        private const string PairDiffFileName = "pair_diff.csv";
+
+        /// <summary>
+        /// Читает pair_diff.csv из корня репозитория (строки «старый,новый») и проставляет новым A/M-файлам путь к старому.
+        /// Пути — абсолютные или относительно корня. Пары, чей старый файл не существует, пропускаются.
+        /// </summary>
+        private static void ApplyFilePairs(string repoRoot, List<HgFileItem> items)
+        {
+            var csvPath = Path.Combine(repoRoot, PairDiffFileName);
+            if (!File.Exists(csvPath)) return;
+
+            var oldPathByNewPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in File.ReadAllLines(csvPath, Encoding.UTF8))
+            {
+                var comma = line.IndexOf(',');
+                if (comma <= 0) continue;
+                try
+                {
+                    var oldPath = Path.GetFullPath(Path.Combine(repoRoot, line.Substring(0, comma).Trim()));
+                    var newPath = Path.GetFullPath(Path.Combine(repoRoot, line.Substring(comma + 1).Trim()));
+                    if (File.Exists(oldPath) && !oldPathByNewPath.ContainsKey(newPath))
+                        oldPathByNewPath.Add(newPath, oldPath);
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+                {
+                    // Строка с недопустимым путём не должна ломать загрузку списка файлов.
+                }
+            }
+
+            foreach (var item in items.Where(x => x.Status == "A" || x.Status == "M"))
+            {
+                if (oldPathByNewPath.TryGetValue(Path.GetFullPath(Path.Combine(repoRoot, item.Path)), out var oldPath))
+                    item.PairPath = oldPath;
+            }
+        }
+
+        public void OpenPairDiff(HgFileItem item)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (item?.HasPair != true || string.IsNullOrEmpty(_repoRoot)) return;
+
+            var newPath = Path.Combine(_repoRoot, item.Path);
+            if (!File.Exists(item.PairPath) || !File.Exists(newPath))
+            {
+                MessageBox.Show($"File not found:\n{(File.Exists(item.PairPath) ? newPath : item.PairPath)}", "HgVs", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                HgDiffWindowManager.OpenFilesComparison(item.PairPath, newPath, $"Pair Diff: {Path.GetFileName(newPath)}",
+                    $"{item.PairPath} vs {newPath}", "Old: " + Path.GetFileName(item.PairPath), "New: " + Path.GetFileName(newPath));
+            }
+            catch (Exception ex) { MessageBox.Show("Error opening diff: " + ex.Message); }
         }
 
         private System.Collections.Generic.HashSet<string> GetActuallyModifiedFiles(string repoRoot, string targetRev)

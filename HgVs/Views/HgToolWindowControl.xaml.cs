@@ -120,6 +120,7 @@ namespace HgVs.Views
 
         private void LvFiles_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             if (!(sender is ListViewItem item)) return;
             if (!(item.DataContext is HgFileItem hgItem)) return;
 
@@ -136,13 +137,18 @@ namespace HgVs.Views
 
         private void ActivateItem(HgFileItem hgItem)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             if (DataContext is HgToolWindowViewModel vm)
             {
                 if (vm.IsTodoMode)
                     vm.OpenFileCommand.Execute(hgItem);
                 else if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
                 {
-                    if (vm.DiffFileCommand.CanExecute(hgItem))
+                    // Парный дифф: у нового файла (A) — по Ctrl, у изменённого (M) — по Ctrl+Alt, т.к. Ctrl там открывает обычный дифф.
+                    var wantsPairDiff = hgItem.Status == "A" || (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
+                    if (hgItem.HasPair && wantsPairDiff)
+                        vm.OpenPairDiff(hgItem);
+                    else if (vm.DiffFileCommand.CanExecute(hgItem))
                         vm.DiffFileCommand.Execute(hgItem);
                 }
                 else
@@ -152,9 +158,11 @@ namespace HgVs.Views
 
         private void LvFiles_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             if (e.IsRepeat || !(DataContext is HgToolWindowViewModel vm) || vm.SelectedItem == null) return;
 
-            if (e.Key == Key.Enter)
+            // С зажатым Alt WPF присылает Key.System, а настоящую клавишу — в SystemKey.
+            if ((e.Key == Key.System ? e.SystemKey : e.Key) == Key.Enter)
             {
                 e.Handled = true;
                 ActivateItem(vm.SelectedItem);
@@ -206,6 +214,7 @@ namespace HgVs.Views
 
         private void Tree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             if (!(sender is ListBoxItem item) || !(item.DataContext is HgTreeRow row) ||
                 !(DataContext is HgToolWindowViewModel vm)) return;
             e.Handled = true;
@@ -238,9 +247,10 @@ namespace HgVs.Views
 
         private void Tree_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             if (e.IsRepeat || !(DataContext is HgToolWindowViewModel vm) ||
                 !(lvTree.SelectedItem is HgTreeRow row)) return;
-            if (e.Key == Key.Enter)
+            if ((e.Key == Key.System ? e.SystemKey : e.Key) == Key.Enter)
             {
                 e.Handled = true;
                 if (row.IsFolder)
