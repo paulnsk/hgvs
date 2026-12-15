@@ -1675,8 +1675,10 @@ namespace HgVs.ViewModels
 
             try
             {
-                HgDiffWindowManager.OpenFilesComparison(item.PairPath, newPath, $"Pair Diff: {Path.GetFileName(newPath)}",
-                    $"{item.PairPath} vs {newPath}", "Old: " + Path.GetFileName(item.PairPath), "New: " + Path.GetFileName(newPath));
+                // Пути в подсказке — друг под другом; пустые строки отодвигают вниз приписку VS о цвете вкладки.
+                HgDiffWindowManager.OpenFilesComparison(item.PairPath, newPath,
+                    $"Pair diff: {Path.GetFileName(item.PairPath)} ⇄ {Path.GetFileName(newPath)}",
+                    $"{item.PairPath}\n{newPath}\n\n", "Old: " + Path.GetFileName(item.PairPath), "New: " + Path.GetFileName(newPath));
             }
             catch (Exception ex) { MessageBox.Show("Error opening diff: " + ex.Message); }
         }
