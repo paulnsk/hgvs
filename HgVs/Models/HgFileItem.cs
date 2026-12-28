@@ -11,6 +11,9 @@ public class HgFileItem : System.ComponentModel.INotifyPropertyChanged
     public string OriginalPath { get; set; }
     public bool IsUnchanged { get; set; }
 
+    /// <summary>Файл пришёл со слиянием из другой ветки, в своей ветке его не трогали.</summary>
+    public bool IsMergedIn { get; set; }
+
     /// <summary>Полный путь к старому файлу, на основе которого сделан этот (из pair_diff.csv в корне репозитория).</summary>
     public string PairPath { get; set; }
     public bool HasPair => !string.IsNullOrEmpty(PairPath);
@@ -69,6 +72,7 @@ public class HgFileItem : System.ComponentModel.INotifyPropertyChanged
         Path = other.Path;
         OriginalPath = other.OriginalPath;
         IsUnchanged = other.IsUnchanged;
+        IsMergedIn = other.IsMergedIn;
         PairPath = other.PairPath;
         IsReviewed = other.IsReviewed;
         TodoText = other.TodoText;

@@ -100,6 +100,24 @@ public static class HgFileTreeTests
         Assert(tree.Rows[0].IsExpanded, "repository switch clears folder collapse state");
         Console.WriteLine("PASS: compact folders, selection, Refresh, filters, Locate, review/R, mode switching, 2000-file batch, absolute paths.");
         RunCollapseRules();
+        RunOwnBranchCandidates();
+    }
+
+    private static void RunOwnBranchCandidates()
+    {
+        var log = string.Join("\n",
+            "90\ttask\t80\tn80\ttask\t-1\t000\tdefault\t2026-12-29 10:00:00 +0700\tfix\tтабом",
+            "80\ttask\t70\tn70\tdefault\t60\tn60\ttask\t2026-12-28 16:00:00 +0700\tMerge with default",
+            "65\ttask\t50\tn50\ttask\t-1\t000\tdefault\t2026-12-27 10:00:00 +0700\tother head",
+            "60\ttask\t50\tn50\ttask\t-1\t000\tdefault\t2026-12-26 10:00:00 +0700\tsecond",
+            "50\ttask\t40\tn40\tdefault\t-1\t000\tdefault\t2026-12-25 10:00:00 +0700\tfirst");
+        var own = HgMergeBaseCandidate.ParseOwnBranch(log, 10);
+        Assert(string.Join(",", own.Select(x => x.Revision)) == "n80,n60,n50", "own branch chain skips merged side and other heads");
+        Assert(own[1].Description == "Before merge with default" && own[1].MergeLabel == "before r80", "merge label");
+        Assert(own[2].Description == "Before: second" && own[2].Date == "2026-12-26 10:00:00", "commit label");
+        Assert(!own[0].HasMergeAfter && own[1].HasMergeAfter && own[2].HasMergeAfter, "merge range");
+        Assert(HgMergeBaseCandidate.ParseOwnBranch(log, 2).Count == 2, "own branch limit");
+        Console.WriteLine("PASS: own branch revisions.");
     }
 
     private static void RunCollapseRules()

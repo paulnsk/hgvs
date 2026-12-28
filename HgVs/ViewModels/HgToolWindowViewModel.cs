@@ -220,6 +220,28 @@ namespace HgVs.ViewModels
             private set => SetProperty(ref _hasUnchangedFiles, value);
         }
 
+        private bool _onlyOurFiles = true;
+        /// <summary>Скрывать файлы, которые просто приехали со слиянием из другой ветки.</summary>
+        public bool OnlyOurFiles
+        {
+            get => _onlyOurFiles;
+            set
+            {
+                if (!SetProperty(ref _onlyOurFiles, value)) return;
+                RefreshViewPreservingSelection();
+                SaveSettings();
+            }
+        }
+
+        private bool _hasMergedInFiles;
+        public bool HasMergedInFiles
+        {
+            get => _hasMergedInFiles;
+            private set => SetProperty(ref _hasMergedInFiles, value);
+        }
+
+        public string OnlyOurFilesText => $"Only Our Files ({_sourceFiles.Count(x => !x.IsMergedIn)} of {_sourceFiles.Count})";
+
         private string _filterText = "";
         public string FilterText
         {
@@ -363,6 +385,7 @@ namespace HgVs.ViewModels
                 if (_settingsStore.PropertyExists(CollectionName, "Exclude")) ExcludeText = _settingsStore.GetString(CollectionName, "Exclude");
                 if (_settingsStore.PropertyExists(CollectionName, "CompareBranch")) _compareBranchName = _settingsStore.GetString(CollectionName, "CompareBranch");
                 if (_settingsStore.PropertyExists(CollectionName, "HideUnchanged")) _hideUnchanged = _settingsStore.GetBoolean(CollectionName, "HideUnchanged");
+                if (_settingsStore.PropertyExists(CollectionName, "OnlyOurFiles")) _onlyOurFiles = _settingsStore.GetBoolean(CollectionName, "OnlyOurFiles");
                 if (_settingsStore.PropertyExists(CollectionName, "UseTreeView")) _useTreeView = _settingsStore.GetBoolean(CollectionName, "UseTreeView");
                 if (_settingsStore.PropertyExists(CollectionName, "CollapseRule")) _collapseRuleName = _settingsStore.GetString(CollectionName, "CollapseRule");
                 if (_settingsStore.PropertyExists(CollectionName, ReviewedFilesPropertyName))
@@ -382,6 +405,7 @@ namespace HgVs.ViewModels
                 _settingsStore.SetString(CollectionName, "Exclude", ExcludeText ?? "");
                 _settingsStore.SetString(CollectionName, "CompareBranch", CompareBranchName ?? "");
                 _settingsStore.SetBoolean(CollectionName, "HideUnchanged", HideUnchanged);
+                _settingsStore.SetBoolean(CollectionName, "OnlyOurFiles", OnlyOurFiles);
                 _settingsStore.SetBoolean(CollectionName, "UseTreeView", UseTreeView);
                 _settingsStore.SetString(CollectionName, "CollapseRule", CollapseRuleName ?? "");
             }
@@ -445,6 +469,7 @@ namespace HgVs.ViewModels
             if (!(item is HgFileItem fileItem)) return false;
 
             if (HideUnchanged && fileItem.IsUnchanged) return false;
+            if (OnlyOurFiles && fileItem.IsMergedIn) return false;
             if (!string.IsNullOrWhiteSpace(ExcludeText) && CheckMatch(fileItem.Path, ExcludeText)) return false;
             if (string.IsNullOrWhiteSpace(FilterText)) return true;
             return CheckMatch(fileItem.Path, FilterText);
@@ -683,6 +708,7 @@ namespace HgVs.ViewModels
                     Path = source.Path,
                     OriginalPath = source.OriginalPath,
                     IsUnchanged = source.IsUnchanged,
+                    IsMergedIn = source.IsMergedIn,
                     PairPath = source.PairPath,
                     IsReviewed = source.IsReviewed,
                     TodoText = FormatTodoText(line),
@@ -845,12 +871,14 @@ namespace HgVs.ViewModels
                     _sourceFiles.Clear();
                     Files.Clear();
                     HasUnchangedFiles = false;
+                    HasMergedInFiles = false;
                     SetSimpleStatus("Error: Branch name cannot be empty.");
                     return;
                 }
 
                 Files.Clear();
                 HasUnchangedFiles = false;
+                HasMergedInFiles = false;
                 SetSimpleStatus("Loading...");
 
                 var dte = (DTE2)ServiceProvider.GlobalProvider.GetService(typeof(DTE));
@@ -905,7 +933,7 @@ namespace HgVs.ViewModels
                     var template = "{branch}|{node|short}|{desc|firstline}";
                     RunHgCommand(repoRoot, "log -r . --template \"" + template + "\"", out var currentInfoStr, out _);
                     if (string.IsNullOrEmpty(currentInfoStr)) currentInfoStr = "Unknown|?|?";
-                    mergeBases = GetMergeBaseCandidates(repoRoot, currentInfoStr.Split('|')[0]);
+                    mergeBases = GetCompareCandidates(repoRoot, currentInfoStr.Split('|')[0]);
 
                     RunHgCommand(repoRoot, "log -r \"" + targetRev + "\" --template \"" + template + "\"", out var baseInfoStr, out _);
                     if (string.IsNullOrEmpty(baseInfoStr)) baseInfoStr = "Unknown|?|?";
@@ -967,6 +995,12 @@ namespace HgVs.ViewModels
                         }
 
                         ApplyFilePairs(repoRoot, statusItems);
+
+                        var baseNode = baseInfoStr.Split('|').ElementAtOrDefault(1);
+                        if (SelectedMode == HgDisplayMode.CustomBranch &&
+                            mergeBases.Any(x => x.HasMergeAfter && x.Revision == baseNode))
+                            MarkMergedInFiles(repoRoot, statusItems);
+
                         fileList.AddRange(statusItems);
                     }
                     else
@@ -997,6 +1031,8 @@ namespace HgVs.ViewModels
                     _sourceFiles.AddRange(result.Files);
                     foreach (var item in _sourceFiles)
                         ApplyReviewState(item);
+                    HasMergedInFiles = _sourceFiles.Any(x => x.IsMergedIn);
+                    OnPropertyChanged(nameof(OnlyOurFilesText));
                     if (IsTodoMode)
                         await RefreshTodoItemsAsync(true);
                     else
@@ -1442,6 +1478,53 @@ namespace HgVs.ViewModels
             var sb = new StringBuilder();
             foreach (var run in StatusRuns) sb.Append(run.Text);
             StatusTooltip = sb.ToString();
+        }
+
+        /// <summary>
+        /// Ревизии для списка сравнения: последний вмерженный default, коммиты своей ветки, остальные вмерженные ревизии.
+        /// </summary>
+        private List<HgMergeBaseCandidate> GetCompareCandidates(string repoRoot, string currentBranch)
+        {
+            const int maxOwnCommits = 10;
+            var own = RunHgCommand(
+                repoRoot,
+                "log -r \"sort(::. and branch(.), -rev)\" -l 200 --template \"" + HgMergeBaseCandidate.OwnBranchTemplate + "\"",
+                out var ownOutput,
+                out _)
+                ? HgMergeBaseCandidate.ParseOwnBranch(ownOutput, maxOwnCommits)
+                : new List<HgMergeBaseCandidate>();
+
+            var merged = GetMergeBaseCandidates(repoRoot, currentBranch)
+                .Where(candidate => own.All(x => x.Revision != candidate.Revision))
+                .ToList();
+            return merged.Where(x => x.IsLatestDefault)
+                .Concat(own)
+                .Concat(merged.Where(x => !x.IsLatestDefault))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Помечает файлы, которые просто приехали со слиянием. Свои — те, что записаны в коммитах своей ветки
+        /// (у коммита-слияния hg записывает только файлы, отличающиеся от обоих родителей), и ещё не закоммиченные.
+        /// </summary>
+        private void MarkMergedInFiles(string repoRoot, List<HgFileItem> items)
+        {
+            if (!RunHgCommand(repoRoot, "log -r \"::. and branch(.)\" --template \"{files % '{file}\\n'}\"", out var committed, out _) ||
+                !RunHgCommand(repoRoot, "status -marn", out var uncommitted, out _))
+                return;
+
+            var ourPaths = new HashSet<string>(
+                (committed + "\n" + uncommitted)
+                    .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => x.Trim().Replace('/', '\\')),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                item.IsMergedIn = item.Status != "?" &&
+                                  !ourPaths.Contains(item.Path.Replace('/', '\\')) &&
+                                  (string.IsNullOrEmpty(item.OriginalPath) || !ourPaths.Contains(item.OriginalPath.Replace('/', '\\')));
+            }
         }
 
         private List<HgMergeBaseCandidate> GetMergeBaseCandidates(string repoRoot, string currentBranch)

@@ -486,6 +486,9 @@
                       ToolTip="Show a bar above editors of files changed since the last commit, with a View Diff button"/>
             <CheckBox Content="Hide Unchanged" IsChecked="{Binding HideUnchanged}" Style="{StaticResource CheckOptionStyle}"
                       Margin="10,0,0,0" Visibility="{Binding HasUnchangedFiles, Converter={StaticResource BoolToVis}}"/>
+            <CheckBox Content="{Binding OnlyOurFilesText}" IsChecked="{Binding OnlyOurFiles}" Style="{StaticResource CheckOptionStyle}"
+                      Margin="10,0,0,0" Visibility="{Binding HasMergedInFiles, Converter={StaticResource BoolToVis}}"
+                      ToolTip="Hide files that only came with the merge and were never changed in this branch"/>
         </WrapPanel>
 
         <!-- 3. Filter -->

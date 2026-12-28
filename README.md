@@ -8,6 +8,7 @@ HgVs is a Visual Studio 2022 and Visual Studio 2026 extension that adds practica
 - Switch between a flat list and a compact folder tree; the choice is remembered.
 - In Tree mode, expand folders with matching files and collapse the rest by a rule (for example, hide unit tests or show only not-viewed files). Rules live in `%APPDATA%\HgVs\collapse-rules.txt`; the button menu edits them and can add default rules.
 - Compare uncommitted changes, the current branch, the parent branch, or a custom branch.
+- Review what the last commits or a merge changed: the revision list offers the state before each of the last 10 commits of the current branch. When a merge is in range, Only Our Files hides files that merely came with it.
 - Open files normally or open their Mercurial diff; opening the same diff again activates the existing window.
 - Files that differ from the last commit show a bar above the editor with a View Diff button that opens the diff at the current line. The bar can be turned off with the Diff Bar checkbox.
 - Recognize renamed files and compare them with their original paths.
